@@ -50,3 +50,15 @@ for volumetrics, the temporal filter averages it): `src/shaders/frag.glsl`.
 `python tools/build.py --dev -o build/synth`, then run `kkrampus_dev.exe w` in that directory: writes `track.wav` and
 `env.bin`. `env.bin` holds eight envelopes per 10 ms (kick, snare, hat, bass, lead, pad, bell, riser), the shaders see
 them as `KICK` ... `RISE`. `tools/shot.py` uses `build/env.bin` if it exists.
+
+`python tools/video.py` renders the demo to a video, every frame and in sync however slow the card is.
+
+## Speed
+
+`pick_quality` renders the middle of every shot at 720 lines while loading and scales the picture so that the slowest
+one fits into a 60 Hz frame. One slow shot costs sharpness in the whole demo, so keep all of them close to the others
+(now below 9 ms at 1720x720 on the card this was made on). `tCur` still holds the picture and the distances of the frame
+before while a scene is drawn; the alps start their rays from it. It is of no use right after a cut (`SHOTT` near 0).
+
+`FX` in a shot sets fade in, fade out, flash and shake. The flash multiplies the exposure and dies away by itself; use it
+for cuts on a hit. `noise()` reads a texture with filtering and is too coarse for terrain, see `nd()` in the alps.
