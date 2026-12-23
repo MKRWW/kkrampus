@@ -32,7 +32,7 @@ start:  push    rbx                     ; aligns the stack
         mov     r8d, 20h                ; PAGE_EXECUTE_READ
         mov     r9d, oldprot
         API     VirtualProtect
-        mov     rbx, [imp_LoadLibraryA]
+        mov     rbx, [imp_LoadLibraryExA]
         mov     rsi, [imp_GetProcAddress]
         mov     eax, PAYLOAD+16
         jmp     rax
@@ -40,14 +40,14 @@ start:  push    rbx                     ; aligns the stack
 
         align 4, db 0
 imports:
-        DLLDESC LoadLibraryA, n_kernel32
+        DLLDESC LoadLibraryExA, n_kernel32
         times 5 dd 0
 imports_end:
 n_kernel32: db 'kernel32',0
 iat_start:
-        DLLTHUNKS LoadLibraryA,GetProcAddress,VirtualProtect
+        DLLTHUNKS LoadLibraryExA,GetProcAddress,VirtualProtect
 iat_end:
-        DLLNAMES LoadLibraryA,GetProcAddress,VirtualProtect
+        DLLNAMES LoadLibraryExA,GetProcAddress,VirtualProtect
         GPUEXPORTS
 packed: incbin PACKED_CODE
 packed_text: incbin PACKED_TEXT

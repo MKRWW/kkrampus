@@ -38,8 +38,8 @@ bss_start:
  %define K32DEV
  %define GLDEV
 %endif
-%define L_K32 ExitProcess,CreateThread,QueryPerformanceCounter,QueryPerformanceFrequency,Sleep,GetCommandLineA,GetModuleHandleA,SetThreadPriority K32DEV
-%define L_U32 CreateWindowExA,RegisterClassA,DefWindowProcA,PeekMessageA,DispatchMessageA,GetDC,ShowCursor,GetSystemMetrics,SetProcessDPIAware,PostQuitMessage
+%define L_K32 ExitProcess,CreateThread,QueryPerformanceCounter,QueryPerformanceFrequency,Sleep,GetCommandLineA,GetModuleHandleA,SetThreadPriority,SetThreadExecutionState K32DEV
+%define L_U32 CreateWindowExA,RegisterClassA,DefWindowProcA,PeekMessageA,DispatchMessageA,GetDC,ShowCursor,GetSystemMetrics,SetProcessDPIAware,PostQuitMessage,MessageBoxA
 %define L_G32 ChoosePixelFormat,SetPixelFormat,SwapBuffers,CreateCompatibleDC,CreateDIBSection,CreateFontA,SelectObject,TextOutA,SetTextColor,SetBkColor,SetTextAlign
 %define L_OGL wglCreateContext,wglMakeCurrent,wglGetProcAddress,glBindTexture,glTexImage2D,glTexParameteri,glDrawArrays,glEnable,glDisable,glBlendFunc,glViewport,glScissor,glClear,glClearColor,glFinish GLDEV
 %define L_WMM waveOutOpen,waveOutPrepareHeader,waveOutWrite,waveOutGetPosition
@@ -110,8 +110,8 @@ imp_slots:
 section .data
 %endif
 
-; GL functions beyond 1.1
-%define L_PFN glCreateShaderProgramv,glGenProgramPipelines,glBindProgramPipeline,glUseProgramStages,glProgramUniform4fv,glActiveTexture,glGenFramebuffers,glBindFramebuffer,glFramebufferTexture2D,glGenerateMipmap,glGenVertexArrays,glBindVertexArray,wglSwapIntervalEXT
+; GL functions beyond 1.1. The last one is never called, it only proves that the driver knows 4.5
+%define L_PFN glCreateShaderProgramv,glGenProgramPipelines,glBindProgramPipeline,glUseProgramStages,glProgramUniform4fv,glActiveTexture,glGenFramebuffers,glBindFramebuffer,glFramebufferTexture2D,glGenerateMipmap,glGenVertexArrays,glBindVertexArray,wglSwapIntervalEXT,glCreateTextures
 %macro PFNSLOTS 1-*
   %rep %0
 pfn_%1: resq 1
@@ -172,6 +172,9 @@ wfx:    dw 1, 2
         dd 44100, 176400
         dw 4, 16, 0
 s_title: db '.kkrampus',0
+%ifndef DEV
+s_nogl: db 'This demo needs a graphics driver with OpenGL 4.5.',0
+%endif
 %include "timeline.asm"
 
         align 4, db 0
@@ -241,11 +244,13 @@ audio_buf: resd SONG_SAMPLES+4096       ; 16 bit stereo
 section .text
 
 %ifndef DEV
-; entered from the stub: rbx = LoadLibraryA, rsi = GetProcAddress, stack aligned for calls
+; entered from the stub: rbx = LoadLibraryExA, rsi = GetProcAddress, stack aligned for calls
 start:  sub     rsp, 0A0h
         mov     r12d, imp_names
         mov     edi, imp_slots
 .dll:   mov     ecx, r12d
+        xor     edx, edx
+        mov     r8d, 800h               ; only from the system directory, never from ours
         call    rbx
         mov     rbp, rax
 .fn:    inc     r12d                    ; next string
@@ -275,6 +280,8 @@ start:  sub     rsp, 0A8h
         cmp     dword [dev_mode], 'p'
         je      dev_main.pack
 %else
+        mov     ecx, 80000003h          ; nobody touches a key for three minutes: keep the display on
+        API     SetThreadExecutionState
         xor     ecx, ecx
         API     GetSystemMetrics
         mov     [outw], eax
@@ -344,7 +351,14 @@ start:  sub     rsp, 0A8h
         mov     edx, mmt
         mov     r8d, 12
         API     waveOutGetPosition
-        mov     eax, [mmt+4]
+        mov     edx, [mmt+4]
+        test    eax, eax
+        jz      .sound
+        mov     ecx, 44100              ; no sound device: the clock runs on its own
+        cvtsi2sd xmm0, ecx
+        mulsd   xmm0, [clock]
+        cvttsd2si edx, xmm0
+.sound: mov     eax, edx
 %ifdef SMOKE
         cmp     eax, SMOKE*44100
 %else
@@ -472,6 +486,8 @@ load_pfn:                               ; rbx = names, rdi = slots
         sub     rsp, 28h
 .l:     mov     rcx, rbx
         API     wglGetProcAddress
+        test    rax, rax
+        jz      .old
         stosq
 .skip:  inc     rbx
         cmp     byte [rbx-1], 0
@@ -482,6 +498,18 @@ load_pfn:                               ; rbx = names, rdi = slots
         pop     rdi
         pop     rbx
         ret
+.old:
+%ifndef DEV
+        mov     ecx, 1
+        API     ShowCursor
+        mov     rcx, [hwnd]
+        mov     edx, s_nogl
+        mov     r8d, s_title
+        mov     r9d, 10h                ; error icon
+        API     MessageBoxA
+%endif
+        mov     ecx, 1
+        API     ExitProcess
 
 init_gl:
         push    rbx
