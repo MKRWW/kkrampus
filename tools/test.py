@@ -1,10 +1,11 @@
 """Tests that need no GPU: run after tools/build.py.
 
-* the assembly unpacker restores the exact shader text
+* the executable stays below 64k
+* packer and unpacker agree on awkward input (the build itself checks the real data)
 * the track renders completely, does not clip into garbage and is not silent
 """
 import array
-import shutil
+import random
 import subprocess
 import sys
 import wave
@@ -15,18 +16,23 @@ OUT = ROOT / 'build/test'
 
 
 def run(mode):
-    subprocess.run([str(OUT / 'kkrampus_dev.exe'), mode], cwd=OUT, check=True, timeout=300)
+    subprocess.run([str(OUT / 'kkrampus_dev.exe'), mode], cwd=OUT, check=True, timeout=300,
+                   stdout=subprocess.DEVNULL)
 
 
 def main():
     subprocess.run([sys.executable, str(ROOT / 'tools/build.py'), '--dev', '-o', str(OUT)], check=True)
-    exe = ROOT / 'build/kkrampus.exe'
-    assert exe.stat().st_size <= 65536, 'release build is too big'
+    size = (ROOT / 'build/kkrampus.exe').stat().st_size
+    assert size <= 65536, 'release build is too big'
+    print(f'size: ok, {size} bytes')
 
-    shutil.copy(ROOT / 'build/shaders.pak', OUT)
-    run('u')
-    assert (OUT / 'unpacked.bin').read_bytes() == (ROOT / 'build/shaders.bin').read_bytes(), 'unpacker mismatch'
-    print('unpacker: ok')
+    rnd = random.Random(64)
+    cases = {'one byte': b'x', 'zeros': bytes(5000), 'noise': rnd.randbytes(5000),
+             'long match': rnd.randbytes(300) * 20, 'all bytes': bytes(range(256)) * 4}
+    for name, data in cases.items():
+        (OUT / 'in.bin').write_bytes(data)
+        run('p')                        # exit code 1 if the result differs
+        print(f'packer, {name}: ok, {len(data)} -> {(OUT / "out.pak").stat().st_size} bytes')
 
     run('w')
     with wave.open(str(OUT / 'track.wav')) as w:

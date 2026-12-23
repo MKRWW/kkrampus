@@ -2,6 +2,7 @@
 ; The executable is written byte by byte by NASM (-f bin). There is no linker.
 
 IMAGEBASE equ 400000h           ; fixed base below 2 GB: [table+reg*4] works everywhere
+PAYLOAD   equ 420000h           ; where the release build unpacks itself to
 
 ; ---------------------------------------------------------------- helpers
 %macro API 1                    ; call an imported function
@@ -13,11 +14,6 @@ IMAGEBASE equ 400000h           ; fixed base below 2 GB: [table+reg*4] works eve
 %macro LF 2                     ; load float constant: LF xmm0, 1.5   (clobbers eax)
         mov eax, __float32__(%2)
         movd %1, eax
-%endmacro
-
-; ---------------------------------------------------------------- imports
-%macro DLLDESC 2                ; dll label, file name label
-        dd 0, 0, 0, %2 - IMAGEBASE, iat_%1 - IMAGEBASE
 %endmacro
 
 ; ---------------------------------------------------------------- GL constants

@@ -24,11 +24,12 @@ def main():
     ap.add_argument('--size', default=None)
     ap.add_argument('--bench', action='store_true')
     ap.add_argument('--minify', action='store_true')
+    ap.add_argument('--igpu', action='store_true')
     ap.add_argument('--cols', type=int, default=3)
     a = ap.parse_args()
     out = ROOT / a.out
     r = subprocess.run([sys.executable, str(ROOT / 'tools/build.py'), '--dev', '-o', str(out)]
-                       + (['--minify'] if a.minify else []))
+                       + (['--minify'] if a.minify else []) + (['--igpu'] if a.igpu else []))
     if r.returncode:
         sys.exit(1)
     env = ROOT / 'build/env.bin'

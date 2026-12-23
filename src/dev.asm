@@ -1,7 +1,9 @@
 ; dev.asm - headless test harness, only in development builds
 ;   kkrampus_dev s W H t0 dt n    n frames as f0000.bmp.. (times in ms)
 ;   kkrampus_dev b W H t0 dt n    GPU+CPU time per frame
-;   kkrampus_dev u                unpack shaders.pak to unpacked.bin
+;   kkrampus_dev v W H t0 fps n  n consecutive frames, raw BGR bottom-up to stdout, messages to stderr;
+;                                 W must be a multiple of 4
+;   kkrampus_dev p                pack in.bin to out.pak and check that it unpacks
 ;   kkrampus_dev w                render the track to track.wav, envelopes to env.bin
 ; Reads shaders.bin (plain text blob) and env.bin (optional) from the current directory.
 
@@ -9,14 +11,15 @@ section .data
 d_shaders: db 'shaders.bin',0
 d_env:     db 'env.bin',0
 d_wav:     db 'track.wav',0
-d_pak:     db 'shaders.pak',0
-d_unp:     db 'unpacked.bin',0
+d_in:      db 'in.bin',0
+d_pak:     db 'out.pak',0
 d_name:    db 'f0000.bmp',0
 d_prog:    db 'program ',0
 d_nl:      db 13,10,0
 d_ms:      db ' ms  ',0
 d_us:      db ' us',13,10,0
-        align 4, db 0
+        align 8, db 0
+d_milli: dq 0.001
 wavhdr: db 'RIFF'
         dd SONG_SAMPLES*4+36
         db 'WAVEfmt '
@@ -129,7 +132,10 @@ dev_puts:
         sub     rsp, 30h
         mov     ebx, ecx
         mov     ecx, -11
-        API     GetStdHandle
+        cmp     dword [dev_mode], 'v'   ; pictures go to stdout then
+        jne     .std
+        dec     ecx
+.std:   API     GetStdHandle
         mov     rcx, rax
         mov     edx, ebx
         or      r8d, -1
@@ -225,7 +231,17 @@ dev_parse:
 
 ; xmm0 = sample time number ecx
 dev_time:
-        imul    ecx, [dev_dt]
+        cmp     dword [dev_mode], 'v'
+        jne     .ms
+        cvtsi2sd xmm0, ecx
+        cvtsi2sd xmm1, dword [dev_dt]
+        divsd   xmm0, xmm1
+        cvtsi2sd xmm1, dword [dev_t0]
+        mulsd   xmm1, [d_milli]
+        addsd   xmm0, xmm1
+        cvtsd2ss xmm0, xmm0
+        ret
+.ms:    imul    ecx, [dev_dt]
         add     ecx, [dev_t0]
         cvtsi2ss xmm0, ecx
         LF      xmm1, 0.001
@@ -348,6 +364,11 @@ dev_main:                               ; jumped to, stack is aligned
         call    dev_puts
         xor     ebx, ebx
 .sample:
+        cmp     dword [dev_mode], 'v'
+        jne     .single
+        test    ebx, ebx                ; a film has its history from the frame before
+        jnz     .go
+.single:
         mov     dword [lastshot], -1
         mov     esi, 12                 ; frames of history before the picture is taken
 .warm:  mov     ecx, ebx
@@ -364,7 +385,7 @@ dev_main:                               ; jumped to, stack is aligned
         API     glFinish
         mov     ecx, qpc0
         API     QueryPerformanceCounter
-        mov     ecx, ebx
+.go:    mov     ecx, ebx
         call    dev_time
         call    render_frame
         API     glFinish
@@ -397,7 +418,23 @@ dev_main:                               ; jumped to, stack is aligned
         mov     dword [rsp+30h], pixels
         mov     dword [rsp+34h], 0
         API     glReadPixels
-        mov     eax, [outw]
+        cmp     dword [dev_mode], 'v'
+        jne     .bmp
+        mov     ecx, -11
+        API     GetStdHandle
+        mov     rcx, rax
+        mov     edx, pixels
+        mov     r8d, [outw]
+        imul    r8d, [outh]
+        lea     r8d, [r8+r8*2]
+        mov     r9d, dev_tmp
+        mov     qword [rsp+20h], 0
+        API     WriteFile
+        test    eax, eax
+        jnz     .next
+        mov     ecx, 1                  ; the reader is gone
+        API     ExitProcess
+.bmp:   mov     eax, [outw]
         mov     [bmphdr+18], eax
         lea     eax, [rax+rax*2+3]
         and     eax, -4
@@ -430,23 +467,34 @@ dev_main:                               ; jumped to, stack is aligned
         mov     ecx, eax
         API     ExitProcess
 
-.unpack:                                ; round trip test: shaders.pak -> unpacked.bin
-        mov     ecx, d_pak
+; in.bin -> out.pak, then unpack that again and compare
+.pack:  mov     ecx, d_in
         mov     edx, pixels
         mov     r8d, 1<<20
         call    dev_read
-        mov     ecx, shaders
-        mov     edx, pixels
+        mov     edi, eax
+        mov     [pixels+(1<<22)], eax
+        mov     dword [cmenc], pixels
+        mov     ecx, audio_buf+64
+        mov     edx, pixels+(1<<22)
         call    unpack
-        mov     ecx, d_unp
-        mov     edx, shaders
-        mov     r8d, 1
-        mov     r9d, shaders+1
-        mov     eax, [pixels]
-        dec     eax
+        and     dword [cmenc], 0
+        sub     eax, pixels+(1<<22)+4
+        mov     ecx, d_pak
+        mov     edx, pixels+(1<<22)
+        mov     r8d, 4
+        mov     r9d, pixels+(1<<22)+4
         call    dev_write
-        xor     ecx, ecx
-        API     ExitProcess
+        mov     ecx, audio_buf+64+(1<<21)
+        mov     edx, pixels+(1<<22)
+        call    unpack
+        mov     ecx, edi
+        mov     esi, pixels
+        mov     edi, audio_buf+64+(1<<21)
+        repe    cmpsb
+        setne   cl
+        movzx   ecx, cl
+        API     ExitProcess             ; exit code 1 = round trip failed
 
 .wav:   mov     ecx, qpc0
         API     QueryPerformanceCounter

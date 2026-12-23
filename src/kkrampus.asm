@@ -1,5 +1,5 @@
 ; .kkrampus - 64k intro, x64 assembly
-; build: python tools/build.py          (assembles everything, no linker)
+; build: python tools/build.py          (assembles and packs everything, no linker)
 ;
 ; Calling convention inside the project: arguments as in Win64. Internal functions
 ; preserve rbx rbp rsi rdi r12-r15; xmm registers are all scratch between them.
@@ -10,61 +10,48 @@ sectalign off
 %include "win.inc"
 %include "timeline.inc"
 
+; Development builds are complete executables. The release build is a flat memory image
+; that src/stub.asm carries in packed form, unpacks and jumps into.
 %ifdef DEV
-  SUBSYSTEM equ 3
-%else
-  SUBSYSTEM equ 2
-%endif
-
-; ================================================================ PE header
-section .hdr progbits start=0 vstart=IMAGEBASE
-hdr:
-        dw 'MZ'
-        times 3Ch-($-hdr) db 0
-        dd pe-hdr
-pe:     dd 'PE'
-        dw 8664h, 3
-        dd 0, 0, 0
-        dw opt_end-opt, 0023h           ; no relocs, executable, large address aware
-opt:    dw 20Bh
-        db 14, 0
-        dd text_end-text_start, data_end-data_start, bss_end-bss_start
-        dd start-IMAGEBASE, 1000h
-        dq IMAGEBASE
-        dd 1000h, 200h
-        dw 6,0, 0,0, 6,0
-        dd 0
-        dd bss_end-IMAGEBASE            ; size of image
-        dd 200h, 0                      ; size of headers, checksum
-        dw SUBSYSTEM, 8100h             ; NX compatible, terminal server aware
-        dq 100000h, 10000h, 100000h, 1000h
-        dd 0, 16
-        dd exports-IMAGEBASE, exports_end-exports
-        dd imports-IMAGEBASE, imports_end-imports
-        times 10 dq 0
-        dd iat_start-IMAGEBASE, iat_end-iat_start
-        times 3 dq 0
-opt_end:
-        db '.text',0,0,0
-        dd text_end-text_start, text_start-IMAGEBASE, text_end-text_start, 200h
-        dd 0,0,0, 60000020h
-        db '.data',0,0,0
-        dd data_end-data_start, data_start-IMAGEBASE, data_end-data_start, 200h+(text_end-text_start)
-        dd 0,0,0, 0C0000040h
-        db '.bss',0,0,0,0
-        dd bss_end-bss_start, bss_start-IMAGEBASE, 0, 0
-        dd 0,0,0, 0C0000080h
-        align 512, db 0
-
+%include "pe.inc"
+        PEHEADER 3
 section .text progbits follows=.hdr align=512 vstart=IMAGEBASE+1000h
 text_start:
 section .data progbits follows=.text align=512 vfollows=.text valign=4096
 data_start:
+%else
+section .text progbits start=0 vstart=PAYLOAD
+text_start:
+        dd bss_end, text_end-text_start, shaders, 0     ; what the stub needs to know
+        jmp     start
+section .data progbits follows=.text align=4096 vfollows=.text valign=4096
+data_start:
+%endif
 section .bss nobits vfollows=.data valign=4096
 bss_start:
 
-; ================================================================ imports / exports
+; ================================================================ imports
+%ifdef DEV
+ %define K32DEV ,GetStdHandle,WriteFile,CreateFileA,ReadFile,CloseHandle
+ %define GLDEV  ,glReadPixels,glGetError,glGetString
+%else
+ %define K32DEV
+ %define GLDEV
+%endif
+%define L_K32 ExitProcess,CreateThread,QueryPerformanceCounter,QueryPerformanceFrequency,Sleep,GetCommandLineA,GetModuleHandleA,SetThreadPriority K32DEV
+%define L_U32 CreateWindowExA,RegisterClassA,DefWindowProcA,PeekMessageA,DispatchMessageA,GetDC,ShowCursor,GetSystemMetrics,SetProcessDPIAware,PostQuitMessage
+%define L_G32 ChoosePixelFormat,SetPixelFormat,SwapBuffers,CreateCompatibleDC,CreateDIBSection,CreateFontA,SelectObject,TextOutA,SetTextColor,SetBkColor,SetTextAlign
+%define L_OGL wglCreateContext,wglMakeCurrent,wglGetProcAddress,glBindTexture,glTexImage2D,glTexParameteri,glDrawArrays,glEnable,glDisable,glBlendFunc,glViewport,glScissor,glClear,glClearColor,glFinish GLDEV
+%define L_WMM waveOutOpen,waveOutPrepareHeader,waveOutWrite,waveOutGetPosition
+%macro PFNNAMES 1-*
+  %rep %0
+        db %str(%1), 0
+  %rotate 1
+  %endrep
+        db 0
+%endmacro
 section .data
+%ifdef DEV
 imports:
         DLLDESC ExitProcess, n_kernel32
         DLLDESC CreateWindowExA, n_user32
@@ -80,35 +67,6 @@ n_opengl32: db 'opengl32',0
 n_winmm:    db 'winmm',0
         align 8, db 0
 iat_start:
-; the first function of each list names the table (iat_<first>)
-%macro DLLTHUNKS 1-*
-        align 8, db 0
-iat_%1:
-  %rep %0
-imp_%1: dq hn_%1 - IMAGEBASE
-  %rotate 1
-  %endrep
-        dq 0
-%endmacro
-%macro DLLNAMES 1-*
-  %rep %0
-hn_%1:  dw 0
-        db %str(%1), 0
-  %rotate 1
-  %endrep
-%endmacro
-%ifdef DEV
- %define K32DEV ,GetStdHandle,WriteFile,CreateFileA,ReadFile,CloseHandle
- %define GLDEV  ,glReadPixels,glGetError,glGetString
-%else
- %define K32DEV
- %define GLDEV
-%endif
-%define L_K32 ExitProcess,CreateThread,QueryPerformanceCounter,QueryPerformanceFrequency,Sleep,GetCommandLineA,GetModuleHandleA,SetThreadPriority K32DEV
-%define L_U32 CreateWindowExA,RegisterClassA,DefWindowProcA,PeekMessageA,DispatchMessageA,GetDC,ShowCursor,GetSystemMetrics,SetProcessDPIAware,PostQuitMessage
-%define L_G32 ChoosePixelFormat,SetPixelFormat,SwapBuffers,CreateCompatibleDC,CreateDIBSection,CreateFontA,SelectObject,TextOutA,SetTextColor,SetBkColor,SetTextAlign
-%define L_OGL wglCreateContext,wglMakeCurrent,wglGetProcAddress,glBindTexture,glTexImage2D,glTexParameteri,glDrawArrays,glEnable,glDisable,glBlendFunc,glViewport,glScissor,glClear,glClearColor,glFinish GLDEV
-%define L_WMM waveOutOpen,waveOutPrepareHeader,waveOutWrite,waveOutGetPosition
         DLLTHUNKS L_K32
         DLLTHUNKS L_U32
         DLLTHUNKS L_G32
@@ -120,31 +78,40 @@ iat_end:
         DLLNAMES L_G32
         DLLNAMES L_OGL
         DLLNAMES L_WMM
-
-; exported flags ask hybrid laptops for the fast GPU
-        align 4, db 0
-exports:
-        dd 0,0,0, x_name-IMAGEBASE, 1, 2, 2
-        dd x_funcs-IMAGEBASE, x_names-IMAGEBASE, x_ords-IMAGEBASE
-x_funcs: dd x_one-IMAGEBASE, x_one-IMAGEBASE
-x_names: dd x_amd-IMAGEBASE, x_nv-IMAGEBASE
-x_ords:  dw 0, 1
-x_name:  db 'k',0
-x_amd:   db 'AmdPowerXpressRequestHighPerformance',0
-x_nv:    db 'NvOptimusEnablement',0
-exports_end:                            ; the value must lie outside or it counts as a forwarder
-        align 4, db 0
-x_one:   dd 1
+        GPUEXPORTS
+%else
+; resolved by hand: a DLL, its functions, an empty string; one more empty string ends the list
+imp_names:
+        db 'kernel32',0
+        PFNNAMES L_K32
+        db 'user32',0
+        PFNNAMES L_U32
+        db 'gdi32',0
+        PFNNAMES L_G32
+        db 'opengl32',0
+        PFNNAMES L_OGL
+        db 'winmm',0
+        PFNNAMES L_WMM
+        db 0
+section .bss
+        alignb 8
+%macro IMPSLOTS 1-*
+  %rep %0
+imp_%1: resq 1
+  %rotate 1
+  %endrep
+%endmacro
+imp_slots:
+        IMPSLOTS L_K32
+        IMPSLOTS L_U32
+        IMPSLOTS L_G32
+        IMPSLOTS L_OGL
+        IMPSLOTS L_WMM
+section .data
+%endif
 
 ; GL functions beyond 1.1
 %define L_PFN glCreateShaderProgramv,glGenProgramPipelines,glBindProgramPipeline,glUseProgramStages,glProgramUniform4fv,glActiveTexture,glGenFramebuffers,glBindFramebuffer,glFramebufferTexture2D,glGenerateMipmap,glGenVertexArrays,glBindVertexArray,wglSwapIntervalEXT
-%macro PFNNAMES 1-*
-  %rep %0
-        db %str(%1), 0
-  %rotate 1
-  %endrep
-        db 0
-%endmacro
 %macro PFNSLOTS 1-*
   %rep %0
 pfn_%1: resq 1
@@ -273,8 +240,31 @@ audio_buf: resd SONG_SAMPLES+4096       ; 16 bit stereo
 ; ================================================================ code
 section .text
 
-start:
-        sub     rsp, 0A8h
+%ifndef DEV
+; entered from the stub: rbx = LoadLibraryA, rsi = GetProcAddress, stack aligned for calls
+start:  sub     rsp, 0A0h
+        mov     r12d, imp_names
+        mov     edi, imp_slots
+.dll:   mov     ecx, r12d
+        call    rbx
+        mov     rbp, rax
+.fn:    inc     r12d                    ; next string
+        cmp     byte [r12-1], 0
+        jne     .fn
+        cmp     byte [r12], 0
+        je      .dllend
+        mov     rcx, rbp
+        mov     edx, r12d
+        call    rsi
+        stosq
+        jmp     .fn
+.dllend:
+        inc     r12d
+        cmp     byte [r12], 0
+        jne     .dll
+%else
+start:  sub     rsp, 0A8h
+%endif
         API     SetProcessDPIAware
         lea     rcx, [qpf]
         API     QueryPerformanceFrequency
@@ -282,8 +272,8 @@ start:
         call    dev_parse
         cmp     dword [dev_mode], 'w'
         je      dev_main.wav
-        cmp     dword [dev_mode], 'u'
-        je      dev_main.unpack
+        cmp     dword [dev_mode], 'p'
+        je      dev_main.pack
 %else
         xor     ecx, ecx
         API     GetSystemMetrics
@@ -291,6 +281,10 @@ start:
         mov     ecx, 1
         API     GetSystemMetrics
         mov     [outh], eax
+%endif
+%ifdef SMOKE_W                          ; test run in a small window
+        mov     dword [outw], SMOKE_W
+        mov     dword [outh], SMOKE_H
 %endif
         call    init_window
         call    init_gl
@@ -304,9 +298,6 @@ start:
         mov     [rsp+20h], r9
         mov     [rsp+28h], r9
         API     CreateThread
-        mov     ecx, shaders
-        mov     edx, packed
-        call    unpack
 %else
         call    dev_load
 %endif
@@ -323,6 +314,12 @@ start:
         mov     ecx, [synth_pos]
         cmp     ecx, SONG_SAMPLES
         jb      .wait
+%ifdef SMOKE
+        mov     edi, audio_buf
+        mov     ecx, SONG_SAMPLES
+        xor     eax, eax
+        rep     stosd
+%endif
         call    play
 
         ; ---------------- main loop: the sound card is the master clock
@@ -348,7 +345,11 @@ start:
         mov     r8d, 12
         API     waveOutGetPosition
         mov     eax, [mmt+4]
+%ifdef SMOKE
+        cmp     eax, SMOKE*44100
+%else
         cmp     eax, SONG_SAMPLES-4410
+%endif
         jae     .exit
         cvtsi2sd xmm0, rax
         mov     eax, 44100
@@ -367,6 +368,11 @@ start:
         API     SwapBuffers
         jmp     .loop
 .exit:  xor     ecx, ecx
+%ifdef SMOKE
+        mov     ecx, [inh]              ; report: internal height * 65536 + frames
+        shl     ecx, 16
+        add     ecx, [frame]
+%endif
         API     ExitProcess
 %endif
 
@@ -426,7 +432,11 @@ init_window:
         mov     r9d, 80000000h          ; WS_POPUP, never shown
         xor     ecx, ecx
 %else
+%ifdef SMOKE_W
+        mov     r9d, 90000000h          ; WS_POPUP | WS_VISIBLE, maximized would cover the screen
+%else
         mov     r9d, 91000000h          ; WS_POPUP | WS_VISIBLE | WS_MAXIMIZE
+%endif
         mov     ecx, 8                  ; WS_EX_TOPMOST
 %endif
         mov     edx, s_title
@@ -680,6 +690,7 @@ set_internal:
         jmp     make_targets
 
 ; ---------------------------------------------------------------- text atlas via GDI
+TEXTSIZE equ 4096                       ; 16 rows
 init_text:
         push    rbx
         push    rsi
@@ -691,8 +702,8 @@ init_text:
         API     CreateCompatibleDC
         mov     r12, rax
         mov     dword [bmi], 40
-        mov     dword [bmi+4], 2048
-        mov     dword [bmi+8], 2048     ; bottom-up: row 0 ends at v = 1
+        mov     dword [bmi+4], TEXTSIZE
+        mov     dword [bmi+8], TEXTSIZE ; bottom-up: row 0 ends at v = 1
         mov     dword [bmi+12], 200001h
         xor     eax, eax
         mov     rcx, r12
@@ -731,7 +742,7 @@ init_text:
         mov     dword [rsp+58h], 4      ; antialiased
         mov     eax, [fonts+rbx*4]
         mov     [rsp+68h], rax
-        mov     ecx, 118
+        mov     ecx, TEXTSIZE*59/1024   ; a little less than a row
         xor     edx, edx
         xor     r8d, r8d
         xor     r9d, r9d
@@ -749,11 +760,11 @@ init_text:
         jnz     .len
         mov     [rsp+20h], ecx
         mov     rcx, r12
-        mov     edx, 1024
+        mov     edx, TEXTSIZE/2
         mov     r8d, edi
         mov     r9d, r13d
         API     TextOutA
-        add     edi, 128
+        add     edi, TEXTSIZE/16
         jmp     .row
 .upload:
         mov     ecx, T_TEXT
@@ -765,7 +776,7 @@ init_text:
         mov     ecx, GL_TEXTURE_2D
         xor     edx, edx
         mov     r8d, GL_RGBA8
-        mov     r9d, 2048
+        mov     r9d, TEXTSIZE
         mov     [rsp+20h], r9d
         mov     [rsp+28h], edx
         mov     dword [rsp+30h], GL_BGRA
@@ -1520,18 +1531,13 @@ synth_thread:
         ret
 
 %endif
-%include "unpack.asm"
-
 %include "synth.asm"
 %ifdef DEV
+%include "unpack.asm"
 %include "dev.asm"
 %endif
 
 ; ================================================================ tail
-section .data
-%ifndef DEV
-packed: incbin PACKED
-%endif
 section .text
         align 512, db 0
 text_end:
