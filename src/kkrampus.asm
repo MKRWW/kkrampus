@@ -132,9 +132,9 @@ x_ords:  dw 0, 1
 x_name:  db 'k',0
 x_amd:   db 'AmdPowerXpressRequestHighPerformance',0
 x_nv:    db 'NvOptimusEnablement',0
+exports_end:                            ; the value must lie outside or it counts as a forwarder
         align 4, db 0
 x_one:   dd 1
-exports_end:
 
 ; GL functions beyond 1.1
 %define L_PFN glCreateShaderProgramv,glGenProgramPipelines,glBindProgramPipeline,glUseProgramStages,glProgramUniform4fv,glActiveTexture,glGenFramebuffers,glBindFramebuffer,glFramebufferTexture2D,glGenerateMipmap,glGenVertexArrays,glBindVertexArray,wglSwapIntervalEXT
