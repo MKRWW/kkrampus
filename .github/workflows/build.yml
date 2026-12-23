@@ -1,0 +1,23 @@
+name: build
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install NASM
+        run: |
+          choco install nasm --no-progress -y
+          "C:\Program Files\NASM" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Build release, fails above 65536 bytes
+        run: python tools/build.py
+      - name: Unpacker round trip and track render
+        run: python tools/test.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kkrampus
+          path: build/kkrampus.exe
