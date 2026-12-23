@@ -17,10 +17,10 @@ void main(){
   vec3 w=normalize(p.x*CR+p.y*CU+FOC*CF)*dm+CAM-U[8].xyz;
   vec3 v=vec3(dot(w,U[9].xyz),dot(w,U[10].xyz),dot(w,U[11].xyz));
   vec2 uv=v.xy/v.z*U[8].w*vec2(RES.y/RES.x,1)*.5+.5;
-  vec3 col=T(c.rgb);
+  vec3 col=U[13].z>.5?m:T(c.rgb);            // nothing to accumulate yet: a soft first frame beats a noisy one
   if(U[13].z<.5&&v.z>0.&&uv==clamp(uv,0.,1.)){
     vec3 h=clamp(T(max(texture(tHist,uv).rgb,0.)),m-1.4*s,m+1.4*s);
-    col=mix(h,col,.12);
+    col=mix(h,col,max(.12,1./(1.+SHOTT*60.)));
   }
   O=vec4(iT(col),c.a);
 }

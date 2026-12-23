@@ -21,13 +21,13 @@ shots_end:
         dd %1, %2, __float32__(%3), __float32__(%4), %5, %6, %7, %8
 %endmacro
 cues:
-        CUE   6.0,  8.0, 0.0, 1.0,  0.0, -0.55, 0.30, 0.0
-        CUE  16.0,  9.0, 1.0, 2.0,  0.0, -0.45, 0.30, 0.0
-        CUE  64.0, 12.0, 3.0, 1.0,  0.0,  0.00, 1.10, 2.0
-        CUE 352.0,  4.0, 3.0, 1.0,  0.0,  0.00, 1.60, 1.0
-        CUE 418.0,  8.0, 4.0, 3.0,  0.0,  0.10, 0.26, 0.0
-        CUE 428.0,  8.0, 7.0, 4.0,  0.0,  0.10, 0.26, 0.0
-        CUE 438.0,  8.0, 11.0, 2.0, 0.0,  0.10, 0.34, 0.0
+        CUE   8.0,  7.0, 0.0, 1.0,  0.0, -0.62, 0.30, 0.0
+        CUE  16.0,  8.0, 1.0, 2.0,  0.0, -0.62, 0.26, 0.0
+        CUE  64.0, 12.0, 3.0, 1.0,  0.0, -0.06, 1.25, 2.0
+        CUE 352.0,  4.0, 3.0, 1.0,  0.0,  0.10, 1.40, 1.0
+        CUE 417.0,  7.0, 4.0, 3.0, -1.20,  0.35, 0.22, 0.0
+        CUE 428.0,  8.0, 7.0, 5.0, -1.10,  0.12, 0.23, 0.0
+        CUE 437.0,  8.0, 12.0, 2.0, 0.75,  0.12, 0.34, 0.0
 cues_end:
 
 ; rows of the text atlas: font id, string. 16 rows max.
@@ -37,11 +37,12 @@ texts:
         db 1, "in 65536 Bytes", 0
         db 0, "KKRAMPUS", 0
         db 1, "Code, Klang und Bild", 0
-        db 1, "x64 Assembler, von Hand", 0
+        db 1, "x64 Assembler und GLSL", 0
         db 1, "MKRWW 2026", 0
         db 1, "Gr", 252, 223, "e an", 0
-        db 1, "Farbrausch  Conspiracy  Fairlight", 0
-        db 1, "Haujobb  Speckdrumm  Mercury  Still", 0
+        db 1, "Farbrausch  Conspiracy", 0
+        db 1, "Fairlight  Haujobb", 0
+        db 1, "Speckdrumm  Mercury  Still", 0
         db 1, "und alle von der Evoke", 0
         db 1, "Frohe Weihnachten", 0
         db 1, "bleibt brav", 0
