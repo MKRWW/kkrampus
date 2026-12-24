@@ -25,6 +25,10 @@ particle occlusion, so it has to be right: use `FAR` (1000) or the real marching
 The picture is 2.39:1. Tone mapping (ACES), bloom and vignette come afterwards; do not add them in a scene.
 Emissive things may go well above 1 (lamps 5-30) to make them bloom.
 
+Apple's compiler really calls a function that is used in three or more places, and a distance function called from a
+marching loop is about 70 times slower than an inlined one. `//@copy map mapB` ... `//@end` around `map()` gives a scene
+a second copy under another name: use each of them at most twice.
+
 Uniform names, noise and distance functions: `src/shaders/common.glsl`. `camRay()` and `dith()` (animated dither
 for volumetrics, the temporal filter averages it): `src/shaders/frag.glsl`.
 

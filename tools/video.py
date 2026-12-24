@@ -11,6 +11,8 @@ import sys
 import time
 from pathlib import Path
 
+from build import windows
+
 ROOT = Path(__file__).resolve().parent.parent
 LENGTH = 179.2
 
@@ -34,10 +36,10 @@ def main():
     out = ROOT / a.out
     if subprocess.run([sys.executable, str(ROOT / 'tools/build.py'), '--dev', '-o', str(out)]).returncode:
         sys.exit(1)
-    exe = str(out / 'kkrampus_dev.exe')
-    subprocess.run([exe, 'w'], cwd=out, check=True)     # track.wav, and env.bin for the pictures
+    exe = windows(out / 'kkrampus_dev.exe')
+    subprocess.run([*exe, 'w'], cwd=out, check=True)     # track.wav, and env.bin for the pictures
     start = time.time()
-    demo = subprocess.Popen([exe, 'v', str(w), str(h), str(round(a.t0 * 1000)), str(a.fps), str(n)],
+    demo = subprocess.Popen([*exe, 'v', str(w), str(h), str(round(a.t0 * 1000)), str(a.fps), str(n)],
                             cwd=out, stdout=subprocess.PIPE)
     coder = subprocess.run(
         ['ffmpeg', '-v', 'error', '-y',

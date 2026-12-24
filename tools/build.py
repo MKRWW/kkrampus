@@ -3,11 +3,13 @@
   python tools/build.py            release: build/kkrampus.exe, must stay below 65536 bytes
   python tools/build.py --dev -o build/dev    test build with the headless harness
 
-Only NASM is needed. The shader text is minified here, everything else comes out of the
-assembler: the demo as a flat image, the packer (inside the development build) and the
-self-unpacking executable around both.
+Only NASM is needed, and CrossOver or Wine where Windows programs do not run by themselves:
+the packer is one. CX_BOTTLE chooses the CrossOver bottle, WINE another wine. The shader text
+is minified here, everything else comes out of the assembler: the demo as a flat image, the
+packer (inside the development build) and the self-unpacking executable around both.
 """
 import argparse
+import os
 import re
 import shutil
 import subprocess
@@ -22,9 +24,32 @@ SRC = ROOT / 'src'
 SH = SRC / 'shaders'
 SCENES = ['globe', 'alps', 'village', 'forge', 'baubles', 'ice', 'krampus', 'tree']
 LIMIT = 65536
+KEEP = {'main', 'U', 'tNoise', 'tText', 'tScene', 'tHist', 'tCur', 'tPost', 'tBloom', 'tSrc'}  # the host knows them
+CROSSOVER = '/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine'
 
 def read(name):
     return (SH / name).read_text(encoding='utf-8').replace('\r', '')
+
+
+def windows(exe):
+    """Command line that starts a Windows program."""
+    if os.name == 'nt':
+        return [str(exe)]
+    wine = os.environ.get('WINE') or (CROSSOVER if Path(CROSSOVER).exists() else shutil.which('wine'))
+    if not wine:
+        sys.exit(f'{Path(exe).name} is a Windows program: install CrossOver or Wine, or set WINE')
+    return [wine, str(exe)]
+
+
+def copies(src):
+    """'//@copy a b' ... '//@end' repeats the block with the function a renamed to b.
+
+    Apple's compiler stops inlining a function at its third call, and a distance function that is
+    really called makes the scene 70 times slower. So every copy has at most two callers."""
+    def twice(m):
+        line = src[:m.end()].count('\n') + 1
+        return m[3] + re.sub(rf'\b{m[1]}\b', m[2], m[3]) + f'#line {line}\n'
+    return re.sub(r'//@copy (\w+) (\w+)\n(.*?)//@end\n', twice, src, flags=re.S)
 
 
 def scene_files(name):
@@ -33,7 +58,7 @@ def scene_files(name):
     src = read(f'{name}.glsl') if (SH / f'{name}.glsl').exists() else read('placeholder.glsl')
     frag, _, part = src.partition('//@particles')
     shared = ''.join(re.findall(r'//@shared(.*?)//@end', frag, flags=re.S))
-    return frag, (shared + part) if part else read('partdefault.glsl')
+    return copies(frag), (shared + part) if part else read('partdefault.glsl')
 
 
 def blob(release):
@@ -43,7 +68,8 @@ def blob(release):
     post = [read(n) for n in ('taa.glsl', 'dof.glsl', 'down.glsl', 'up.glsl', 'final.glsl')]
     scenes = [scene_files(s) for s in SCENES]
     if release:
-        c, u = minify([frag] + head, [[p] for p in post] + [list(s) for s in scenes], {'main'}, {'particle'})
+        scenes = [(re.sub(r'(?m)^#line.*\n', '', f), p) for f, p in scenes]
+        c, u = minify([frag] + head, [[p] for p in post] + [list(s) for s in scenes], KEEP, {'particle'})
         frag, head = c[0], c[1:]
         post, scenes = [x[0] for x in u[:len(post)]], u[len(post):]
     parts = head[:3] + [frag + p for p in head[3:] + post]
@@ -81,7 +107,7 @@ def pack(packer, data, dst):
     """The packer is the unpacker's own code inside the development build."""
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / 'in.bin').write_bytes(data)
-        r = subprocess.run([str(packer), 'p'], cwd=d)
+        r = subprocess.run([*windows(packer), 'p'], cwd=d)
         if r.returncode:
             sys.exit(f'packer failed: {r.returncode:#x}')
         shutil.copy(Path(d) / 'out.pak', dst)

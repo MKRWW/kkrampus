@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from build import windows
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -38,7 +40,7 @@ def main():
     w, h = (a.size or ('1720x720' if a.bench or a.n == 1 else '640x268')).split('x')
     for f in list(out.glob('f*.bmp')) + list(out.glob('f*.png')):
         f.unlink()
-    r = subprocess.run([str(out / 'kkrampus_dev.exe'), 'b' if a.bench else 's', w, h,
+    r = subprocess.run([*windows(out / 'kkrampus_dev.exe'), 'b' if a.bench else 's', w, h,
                         str(round(a.t0 * 1000)), str(round(a.dt * 1000)), str(a.n)],
                        cwd=out, capture_output=True, text=True, timeout=600)
     print(r.stdout)

@@ -1,14 +1,15 @@
-#version 450
+#version 410
 // ---- shared by every shader ------------------------------------------------
-layout(location=0) uniform vec4 U[18];
-layout(binding=0) uniform sampler2D tNoise;   // 256x256 random, R = h(x,y), G = h(x-37,y-239), B, A
-layout(binding=1) uniform sampler2D tText;
-layout(binding=2) uniform sampler2D tScene;
-layout(binding=3) uniform sampler2D tHist;
-layout(binding=4) uniform sampler2D tCur;
-layout(binding=5) uniform sampler2D tPost;
-layout(binding=6) uniform sampler2D tBloom;
-layout(binding=15) uniform sampler2D tSrc;
+// 4.10 has no layout(binding): the host looks up U and the samplers by name, see samplers in kkrampus.asm
+uniform vec4 U[18];
+uniform sampler2D tNoise;   // 256x256 random, R = h(x,y), G = h(x-37,y-239), B, A
+uniform sampler2D tText;
+uniform sampler2D tScene;
+uniform sampler2D tHist;
+uniform sampler2D tCur;
+uniform sampler2D tPost;
+uniform sampler2D tBloom;
+uniform sampler2D tSrc;
 
 #define RES   U[0].xy   // internal resolution
 #define TIME  U[0].z    // seconds since start
