@@ -260,6 +260,15 @@ dev_wants:
         call    update
         cvttss2si eax, [U_MISC]
         bts     [dev_mask], eax
+        mov     ecx, esi                ; the warm-up frames may lie in the scene before
+        call    dev_time
+        LF      xmm1, 0.2
+        subss   xmm0, xmm1
+        xorps   xmm1, xmm1
+        maxss   xmm0, xmm1
+        call    update
+        cvttss2si eax, [U_MISC]
+        bts     [dev_mask], eax
         inc     esi
         cmp     esi, [dev_n]
         jb      .l

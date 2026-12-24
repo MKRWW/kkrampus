@@ -1,7 +1,7 @@
 # .kkrampus
 
 A Christmas story in 64 kilobytes. Three minutes of real-time pictures and music in one Windows executable
-of 49,664 bytes. No textures, no models, no samples: the file only holds the recipes, everything is computed
+of 50,176 bytes. No textures, no models, no samples: the file only holds the recipes, everything is computed
 when it starts.
 
 ![Krampus](docs/img/krampus.jpg)
@@ -17,9 +17,10 @@ when it starts.
 Download `kkrampus.exe` from the [releases](../../releases) and start it. A loading bar runs for a few seconds
 while the driver compiles the shaders and the synthesiser renders the track. **Esc** quits. It is loud.
 
-Needs 64-bit Windows 10 or 11, a CPU with SSE4.1 and a graphics card with OpenGL 4.5. The demo measures the
+Needs 64-bit Windows 10 or 11, a CPU with SSE4.1 and a graphics card with OpenGL 4.1. The demo measures the
 card and picks its internal resolution so that it holds 60 frames per second. A mid-range NVIDIA card is
-comfortable; integrated graphics work, with a softer picture.
+comfortable; integrated graphics work, with a softer picture. It also runs on a Mac with CrossOver, which ends at
+OpenGL 4.1.
 
 The executable is not signed and unpacks itself in memory, as 64k intros do. Virus scanners sometimes dislike
 that. If you would rather not trust a binary, build it yourself, it takes seconds.
@@ -49,7 +50,8 @@ that. If you would rather not trust a binary, build it yourself, it takes second
 
 ## Build
 
-[NASM](https://nasm.us) and Python 3.9 or newer on Windows, both in the `PATH`:
+[NASM](https://nasm.us) and Python 3.9 or newer, both in the `PATH`. On a Mac also CrossOver, because the packer is a
+Windows program; set `CX_BOTTLE` to the name of a 64-bit bottle:
 
     python tools/build.py       build/kkrampus.exe, fails above 65536 bytes
     python tools/test.py        checks that need no graphics card

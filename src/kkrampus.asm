@@ -41,7 +41,7 @@ bss_start:
 %define L_K32 ExitProcess,CreateThread,QueryPerformanceCounter,QueryPerformanceFrequency,Sleep,GetCommandLineA,GetModuleHandleA,SetThreadPriority,SetThreadExecutionState K32DEV
 %define L_U32 CreateWindowExA,RegisterClassA,DefWindowProcA,PeekMessageA,DispatchMessageA,GetDC,ShowCursor,GetSystemMetrics,SetProcessDPIAware,PostQuitMessage,MessageBoxA
 %define L_G32 ChoosePixelFormat,SetPixelFormat,SwapBuffers,CreateCompatibleDC,CreateDIBSection,CreateFontA,SelectObject,TextOutA,SetTextColor,SetBkColor,SetTextAlign
-%define L_OGL wglCreateContext,wglMakeCurrent,wglGetProcAddress,glBindTexture,glTexImage2D,glTexParameteri,glDrawArrays,glEnable,glDisable,glBlendFunc,glViewport,glScissor,glClear,glClearColor,glFinish GLDEV
+%define L_OGL wglCreateContext,wglMakeCurrent,wglGetProcAddress,glGenTextures,glBindTexture,glTexImage2D,glTexParameteri,glDrawArrays,glEnable,glDisable,glBlendFunc,glViewport,glScissor,glClear,glClearColor,glFinish GLDEV
 %define L_WMM waveOutOpen,waveOutPrepareHeader,waveOutWrite,waveOutGetPosition
 %macro PFNNAMES 1-*
   %rep %0
@@ -110,14 +110,16 @@ imp_slots:
 section .data
 %endif
 
-; GL functions beyond 1.1. The last one is never called, it only proves that the driver knows 4.5
-%define L_PFN glCreateShaderProgramv,glGenProgramPipelines,glBindProgramPipeline,glUseProgramStages,glProgramUniform4fv,glActiveTexture,glGenFramebuffers,glBindFramebuffer,glFramebufferTexture2D,glGenerateMipmap,glGenVertexArrays,glBindVertexArray,wglSwapIntervalEXT,glCreateTextures
+; GL functions beyond 1.1, nothing newer than 4.1: that is where macOS (Wine, CrossOver) ends
+%define L_PFN glCreateShaderProgramv,glGenProgramPipelines,glBindProgramPipeline,glUseProgramStages,glProgramUniform4fv,glActiveTexture,glGenFramebuffers,glBindFramebuffer,glFramebufferTexture2D,glGenerateMipmap,glGenVertexArrays,glBindVertexArray,wglSwapIntervalEXT,glGetUniformLocation,glProgramUniform1i
 %macro PFNSLOTS 1-*
   %rep %0
 pfn_%1: resq 1
   %rotate 1
   %endrep
 %endmacro
+pfn_context:                            ; fetched first, from the old style context
+        PFNNAMES wglCreateContextAttribsARB
 pfn_names:
         PFNNAMES L_PFN
 %ifdef DEV
@@ -127,6 +129,8 @@ pfn_names2:
 %endif
 section .bss
         alignb 8
+pfn_slot0:
+        PFNSLOTS wglCreateContextAttribsARB
 pfn_slots:
         PFNSLOTS L_PFN
 %ifdef DEV
@@ -137,7 +141,7 @@ pfn_slots2:
 ; ================================================================ data
 NU      equ 18                          ; vec4 count of the uniform block
 
-; texture units == texture indices; GL name = index+1
+; texture units == texture indices; GL names in texn
 T_NOISE equ 0
 T_TEXT  equ 1
 T_SCENE equ 2                           ; rgb = linear colour, a = distance along the ray
@@ -173,8 +177,16 @@ wfx:    dw 1, 2
         dw 4, 16, 0
 s_title: db '.kkrampus',0
 %ifndef DEV
-s_nogl: db 'This demo needs a graphics driver with OpenGL 4.5.',0
+s_nogl: db 'This demo needs a graphics driver with OpenGL 4.1.',0
 %endif
+        align 4, db 0
+ctxattr: dd 2091h,4, 2092h,1            ; version 4.1
+        dd 9126h,1, 2094h,2, 0          ; core profile, forward compatible: macOS has no other
+; GLSL 4.10 knows no layout(binding): unit and name of every sampler in common.glsl
+s_uni:  db 'U',0
+samplers:
+        db T_NOISE,'tNoise',0, T_TEXT,'tText',0, T_SCENE,'tScene',0, T_HIST,'tHist',0
+        db T_CUR,'tCur',0, T_POST,'tPost',0, T_BLOOM,'tBloom',0, T_SRC,'tSrc',0, 0FFh
 %include "timeline.asm"
 
         align 4, db 0
@@ -218,6 +230,8 @@ inw:    resd 1                          ; internal render size
 inh:    resd 1
 quitflag: resd 1
 progs:  resd NPROG
+progu:  resd NPROG                      ; location of the uniform block U
+texn:   resd NTEX
 texw:   resd NTEX
 texh:   resd NTEX
         alignb 8
@@ -487,7 +501,7 @@ load_pfn:                               ; rbx = names, rdi = slots
 .l:     mov     rcx, rbx
         API     wglGetProcAddress
         test    rax, rax
-        jz      .old
+        jz      no_gl
         stosq
 .skip:  inc     rbx
         cmp     byte [rbx-1], 0
@@ -498,7 +512,7 @@ load_pfn:                               ; rbx = names, rdi = slots
         pop     rdi
         pop     rbx
         ret
-.old:
+no_gl:                                  ; jumped to, stack is aligned
 %ifndef DEV
         mov     ecx, 1
         API     ShowCursor
@@ -516,6 +530,19 @@ init_gl:
         push    rdi
         push    rsi
         sub     rsp, 30h
+        ; wglCreateContext stops at 2.1 on macOS, newer versions have to be asked for
+        mov     ebx, pfn_context
+        mov     edi, pfn_slot0
+        call    load_pfn
+        mov     rcx, [hdc]
+        xor     edx, edx
+        mov     r8d, ctxattr
+        GL      wglCreateContextAttribsARB
+        test    rax, rax
+        jz      no_gl
+        mov     rcx, [hdc]
+        mov     rdx, rax
+        API     wglMakeCurrent
         mov     ebx, pfn_names
         mov     edi, pfn_slots
         call    load_pfn
@@ -539,6 +566,9 @@ init_gl:
         GL      glGenVertexArrays
         mov     ecx, [vao]
         GL      glBindVertexArray
+        mov     ecx, NTEX
+        mov     edx, texn
+        API     glGenTextures
 
         ; random lattice for the noise functions: R = h(x,y), G = h(x-37,y-239), B, A free
         mov     eax, 2463534242
@@ -612,7 +642,7 @@ make_tex:
         add     ecx, GL_TEXTURE0
         GL      glActiveTexture
         mov     ecx, GL_TEXTURE_2D
-        lea     edx, [rbx+1]
+        mov     edx, [texn+rbx*4]
         API     glBindTexture
         mov     ecx, GL_TEXTURE_2D
         xor     edx, edx
@@ -882,6 +912,26 @@ init_shaders:
 %ifdef DEV
         call    dev_log
 %endif
+        ; a name the program does not use has location -1, which GL ignores
+        mov     ecx, [progs+rbx*4]
+        mov     edx, s_uni
+        GL      glGetUniformLocation
+        mov     [progu+rbx*4], eax
+        mov     esi, samplers
+.smp:   movzx   edi, byte [rsi]
+        inc     esi
+        mov     ecx, [progs+rbx*4]
+        mov     edx, esi
+        GL      glGetUniformLocation
+        mov     ecx, [progs+rbx*4]
+        mov     edx, eax
+        mov     r8d, edi
+        GL      glProgramUniform1i
+.smn:   lodsb
+        test    al, al
+        jnz     .smn
+        cmp     byte [rsi], 0FFh
+        jne     .smp
 .next:
 %ifndef DEV
         lea     ecx, [rbx+1]
@@ -960,7 +1010,7 @@ set_target:
         mov     ecx, GL_FRAMEBUFFER
         mov     edx, GL_COLOR_ATTACHMENT0
         mov     r8d, GL_TEXTURE_2D
-        lea     r9d, [rbx+1]
+        mov     r9d, [texn+rbx*4]
         mov     dword [rsp+20h], 0
         GL      glFramebufferTexture2D
         mov     r8d, [texw+rbx*4]
@@ -980,12 +1030,12 @@ set_target:
 use_prog:
         push    rbx
         sub     rsp, 20h
-        mov     ebx, [progs+rcx*4]
+        mov     ebx, ecx
         mov     ecx, [pipe]
-        mov     r8d, ebx
+        mov     r8d, [progs+rbx*4]
         GL      glUseProgramStages
-        mov     ecx, ebx
-        xor     edx, edx
+        mov     ecx, [progs+rbx*4]
+        mov     edx, [progu+rbx*4]
         mov     r8d, NU
         mov     r9d, U
         GL      glProgramUniform4fv
@@ -1024,7 +1074,7 @@ bind_unit:
         add     ecx, GL_TEXTURE0
         GL      glActiveTexture
         mov     ecx, GL_TEXTURE_2D
-        lea     edx, [rbx+1]
+        mov     edx, [texn+rbx*4]
         API     glBindTexture
         add     rsp, 20h
         pop     rbx

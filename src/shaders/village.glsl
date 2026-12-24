@@ -104,6 +104,7 @@ float ground(vec2 g,bool fine){
   return h;
 }
 
+//@copy map mapB
 float map(vec3 p){
   R=1e3; M=0.;
   bool cz=p.z>39.&&abs(p.x)<20.;               // church yard
@@ -255,6 +256,7 @@ float map(vec3 p){
   }
   return R;
 }
+//@end
 // the shadow, in units of its own height
 float kram(vec2 p){
   float s=p.x<0.?-1.:1., x=abs(p.x), n=noise(p*24.)*.028+noise(p*60.)*.012, d=length(vec2(x,(p.y-.87)*.75))-.062;
@@ -334,7 +336,7 @@ void main(){
     for(int i=min(int(TIME),0);i<(t>50.?5:8);i++){ // 4 taps for the normal, the rest for occlusion
       vec3 k=.5773*(2.*vec3((((i+3)>>1)&1),((i>>1)&1),(i&1))-1.);
       if(i<4) n+=k*map(p+k*e);
-      else { if(i==4){ n=normalize(n+1e-7); LOW=true; RD=n; } float a=.06+.3*pow(float(i-4)+j,1.5); d=map(p+n*a); if(M>=0.) ao+=max(a-d,0.)/a*.3; }
+      else { if(i==4){ n=normalize(n+1e-7); LOW=true; RD=n; } float a=.06+.3*pow(float(i-4)+j,1.5); d=mapB(p+n*a); if(M>=0.) ao+=max(a-d,0.)/a*.3; }
     }
     ao=sat(1.-ao); ao*=ao; GAP=.01;
     H=h; S=s;
@@ -394,7 +396,7 @@ void main(){
     float nl=dot(n,L), ks=shade(p);
     if(nl>0.&&ks>0.){
       float a=.06+.1*j; RD=L;
-      for(int i=min(int(TIME),0);i<(t>50.?7:14);i++){ float k=map(p+n*.03+L*a); if(M>=0.) sh=min(sh,.5+14.*k/a); a+=clamp(k,.06+a*.09,8.); if(sh<.01||a>30.||p.y+L.y*a>15.+base(p.xz)) break; }
+      for(int i=min(int(TIME),0);i<(t>50.?7:14);i++){ float k=mapB(p+n*.03+L*a); if(M>=0.) sh=min(sh,.5+14.*k/a); a+=clamp(k,.06+a*.09,8.); if(sh<.01||a>30.||p.y+L.y*a>15.+base(p.xz)) break; }
       sh=smoothstep(0.,1.,sat(sh));
     }
     float dark=(1.-.45*red)*(SHOTI==5.?3.:SHOTI==4.?2.3:1.)*(1.-.85*E);

@@ -11,12 +11,14 @@ import sys
 import wave
 from pathlib import Path
 
+from build import windows
+
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build/test'
 
 
 def run(mode):
-    subprocess.run([str(OUT / 'kkrampus_dev.exe'), mode], cwd=OUT, check=True, timeout=300,
+    subprocess.run([*windows(OUT / 'kkrampus_dev.exe'), mode], cwd=OUT, check=True, timeout=300,
                    stdout=subprocess.DEVNULL)
 
 

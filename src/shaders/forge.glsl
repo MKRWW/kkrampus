@@ -113,6 +113,7 @@ void idol(vec3 p){                                 // horned head, mouth swallow
   add(max(sdBox(p-vec3(0,-5.7,-.2),vec3(3.5,3.3,3.4)),-sdBox(p-vec3(0,-5.7,-1.),vec3(3.,2.8,3.9))),32.);
 }
 
+//@copy map mapB
 float map(vec3 p){
   D=1e3; M=1.;
   float k=floor(p.z/LEN+.5), z=p.z-LEN*k, X=abs(p.x), s=p.x<0.?-1.:1., b, Z=abs(z);
@@ -234,6 +235,7 @@ float map(vec3 p){
   }
   return min(D,5.);
 }
+//@end
 
 // light through roof fan k, hit point s in the roof plane
 float fan(vec2 s,float w){
@@ -287,7 +289,7 @@ void main(){
     for(int i=ZERO;i<4;i++){ vec3 o=.5773*(2.*vec3((((i+3)>>1)&1),((i>>1)&1),(i&1))-1.); n+=o*map(p+o*e); }
     n=normalize(n+1e-9);
     float k=floor(p.z/LEN+.5), z=p.z-LEN*k, ao=0.; W=1.;
-    for(int i=ZERO;i<2;i++){ float h=.1+.5*float(i)+j*.2; ao+=(h-map(p+n*h))/(h*1.1+.2); }
+    for(int i=ZERO;i<2;i++){ float h=.1+.5*float(i)+j*.2; ao+=(h-mapB(p+n*h))/(h*1.1+.2); }
     ao=exp(-max(ao,0.)*1.1); W=.35;
     // material: base reflectance, diffuse, roughness, emission
     vec3 F=vec3(.3,.29,.29), A=vec3(.03), E=vec3(0), g0=vec3(0); float R=.35, rust=0., cc=0.;
@@ -350,7 +352,7 @@ void main(){
     float nl=dot(n,SUN), q=nl>0.&&m!=4.&&m<30.?shaft(p,.12):0.;
     if(q>.01){
       float h=.12+.1*j, sh=1.;
-      for(int i=ZERO;i<10;i++){ float d=map(p+SUN*h); sh=min(sh,d*9./h); h+=clamp(d,.2,3.); if(sh<.02||h>16.) break; }
+      for(int i=ZERO;i<10;i++){ float d=mapB(p+SUN*h); sh=min(sh,d*9./h); h+=clamp(d,.2,3.); if(sh<.02||h>16.) break; }
       q*=sat(sh);
       vec3 H=normalize(SUN-r); float a=R*R+.002, x=sat(dot(n,H)); x=x*x*(a*a-1.)+1.;
       col+=vec3(4.2,6.8,9.6)*q*nl*(A+S*min(a*a/(PI*x*x)*.25/(.1+nv*nl),3.));
